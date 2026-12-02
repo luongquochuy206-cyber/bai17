@@ -1,0 +1,79 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum DriverAvailability {
+  AVAILABLE
+  UNAVAILABLE
+}
+
+enum TripStatus {
+  Requested
+  Matched
+  InProgress
+  Completed
+  Cancelled
+}
+
+model Passenger {
+  id        String   @id @default(uuid()) @db.Uuid
+  fullName  String   @db.VarChar(120)
+  phone     String   @unique @db.VarChar(30)
+  email     String?  @unique @db.VarChar(255)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  trips Trip[]
+
+  @@index([createdAt])
+}
+
+model Driver {
+  id           String             @id @default(uuid()) @db.Uuid
+  fullName     String             @db.VarChar(120)
+  phone        String             @unique @db.VarChar(30)
+  licenseNumber String            @unique @db.VarChar(50)
+  availability DriverAvailability @default(UNAVAILABLE)
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  trips Trip[]
+
+  @@index([availability])
+}
+
+model Trip {
+  id                   String     @id @default(uuid()) @db.Uuid
+  passengerId          String     @db.Uuid
+  driverId             String?    @db.Uuid
+  pickupAddress        String     @db.VarChar(500)
+  destinationAddress   String     @db.VarChar(500)
+  createdAt            DateTime   @default(now())
+  status               TripStatus @default(Requested)
+
+  passenger Passenger           @relation(fields: [passengerId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  driver    Driver?             @relation(fields: [driverId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  history   TripStatusHistory[]
+
+  @@index([passengerId, createdAt])
+  @@index([driverId, status])
+  @@index([status, createdAt])
+}
+
+model TripStatusHistory {
+  id        String     @id @default(uuid()) @db.Uuid
+  tripId    String     @db.Uuid
+  status    TripStatus
+  changedAt DateTime   @default(now())
+  changedBy String     @db.VarChar(80)
+
+  trip Trip @relation(fields: [tripId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([tripId, changedAt])
+  @@index([status, changedAt])
+}
