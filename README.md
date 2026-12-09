@@ -6,6 +6,18 @@
 2. Sao chép `.env.example` thành `.env` và thay `DATABASE_URL` bằng thông tin local của bạn. Không commit `.env`.
 3. Cài dependency: `npm install`.
 
+## Chạy PostgreSQL và RabbitMQ
+
+```bash
+docker compose up -d postgres rabbitmq
+copy .env.example .env
+npm install
+npm run db:generate
+npm run db:deploy
+```
+
+`docker-compose.yml` chỉ dùng thông tin mặc định cho môi trường phát triển. Hãy thay đổi các giá trị trong `.env` khi chạy môi trường khác; không commit `.env`.
+
 ## Migration và seed
 
 ```bash
@@ -43,3 +55,18 @@ curl -X POST http://localhost:3000/trips \
 ```
 
 `PATCH /trips/:id` nhận `{ "status": "Matched", "driverId": "<driver-id>" }` khi ghép tài xế. Các chuyển trạng thái hợp lệ là `Requested → Matched/Cancelled`, `Matched → InProgress/Cancelled`, `InProgress → Completed`. Mỗi chuyển trạng thái được ghi vào `TripStatusHistory` trong cùng transaction với cập nhật chuyến.
+
+## RabbitMQ và Matching Worker
+
+Chạy API và worker ở hai terminal riêng:
+
+```bash
+npm run dev
+npm run worker
+```
+
+Sau khi tạo Trip, API ghi một `MatchRequest` trong cùng transaction với Trip rồi phát message durable vào RabbitMQ. Nếu RabbitMQ tạm thời unavailable, bản ghi outbox vẫn ở trạng thái chưa phát; worker sẽ phát lại định kỳ.
+
+Message matching chứa `tripId`, `passengerId`, `pickupAddress`, `destinationAddress` và `requestedAt`. Worker chỉ xử lý chuyến còn `Requested`, chọn tài xế `AVAILABLE` theo thứ tự đăng ký và dùng transaction/điều kiện cập nhật availability để tránh gán một tài xế cho nhiều chuyến. Message lặp được bỏ qua khi chuyến đã chuyển trạng thái.
+
+RabbitMQ dùng queue chính, retry queue có TTL 5 giây và dead-letter queue. Lỗi tạm thời hoặc chưa có tài xế sẽ được retry tối đa theo `MATCHING_MAX_RETRIES`; sau đó message vào DLQ để điều tra, còn `Trip` và outbox vẫn được lưu trong PostgreSQL.

@@ -1,6 +1,7 @@
 import express, { type NextFunction, type Request, type Response } from "express";
 import { ApiError, getIdentity } from "./auth";
 import { prisma } from "./prisma";
+import { publishPendingMatchRequests } from "./matching/publisher";
 import {
   createTrip,
   getAvailableDrivers,
@@ -17,6 +18,11 @@ app.get("/health", (_request, response) => response.json({ status: "ok" }));
 app.post("/trips", asyncHandler(async (request, response) => {
   const identity = getIdentity(request);
   const trip = await createTrip(prisma, request.body, identity);
+  try {
+    await publishPendingMatchRequests(prisma);
+  } catch (error) {
+    console.error(`Trip ${trip.id} persisted; matching request will be retried by worker`, error);
+  }
   response.status(201).json(trip);
 }));
 

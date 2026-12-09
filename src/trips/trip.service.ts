@@ -73,7 +73,8 @@ export async function createTrip(
         status: TripStatus.Requested,
         history: {
           create: { status: TripStatus.Requested, changedBy: identity.id }
-        }
+        },
+        matchRequest: { create: {} }
       },
       select: tripSelection
     });
@@ -145,14 +146,16 @@ export async function updateTrip(
       driverId = driver.id;
     }
 
-    const updated = await tx.trip.update({
-      where: { id: tripId },
+    const changed = await tx.trip.updateMany({
+      where: { id: tripId, status: trip.status },
       data: {
         status: input.status,
         ...(input.status === TripStatus.Matched ? { driverId } : {})
-      },
-      select: tripSelection
+      }
     });
+    if (changed.count !== 1) {
+      throw new ApiError(409, "INVALID_TRANSITION", "Chuyến đã được cập nhật bởi yêu cầu khác");
+    }
 
     await tx.tripStatusHistory.create({
       data: { tripId, status: input.status, changedBy: identity.id }
@@ -175,7 +178,7 @@ export async function updateTrip(
       });
     }
 
-    return updated;
+    return tx.trip.findUniqueOrThrow({ where: { id: tripId }, select: tripSelection });
   });
 }
 

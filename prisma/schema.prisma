@@ -59,10 +59,24 @@ model Trip {
   passenger Passenger           @relation(fields: [passengerId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   driver    Driver?             @relation(fields: [driverId], references: [id], onDelete: SetNull, onUpdate: Cascade)
   history   TripStatusHistory[]
+  matchRequest MatchRequest?
 
   @@index([passengerId, createdAt])
   @@index([driverId, status])
   @@index([status, createdAt])
+}
+
+model MatchRequest {
+  id          String    @id @default(uuid()) @db.Uuid
+  tripId      String    @unique @db.Uuid
+  attempts    Int       @default(0)
+  lastError   String?   @db.VarChar(500)
+  createdAt   DateTime  @default(now())
+  publishedAt DateTime?
+
+  trip Trip @relation(fields: [tripId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([publishedAt, createdAt])
 }
 
 model TripStatusHistory {
