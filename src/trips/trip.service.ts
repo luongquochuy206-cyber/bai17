@@ -227,7 +227,7 @@ function assertTransitionPermission(
   if (identity.role === "admin" || identity.role === "system") return;
 
   if (input.status === TripStatus.Cancelled && identity.id === trip.passengerId) return;
-  if (input.status === TripStatus.Matched && input.driverId === identity.id) return;
+  if (identity.role === "driver" && input.status === TripStatus.Matched && input.driverId === identity.id) return;
   if (identity.role === "driver" && identity.id === trip.driverId) return;
 
   throw new ApiError(403, "FORBIDDEN", "Không có quyền cập nhật trạng thái chuyến");
