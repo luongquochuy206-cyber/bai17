@@ -227,8 +227,14 @@ function assertTransitionPermission(
   if (identity.role === "admin" || identity.role === "system") return;
 
   if (input.status === TripStatus.Cancelled && identity.id === trip.passengerId) return;
-  if (identity.role === "driver" && input.status === TripStatus.Matched && input.driverId === identity.id) return;
-  if (identity.role === "driver" && identity.id === trip.driverId) return;
+
+  if (
+    identity.role === "driver" &&
+    identity.id === trip.driverId &&
+    [TripStatus.InProgress, TripStatus.Completed, TripStatus.Cancelled].includes(input.status)
+  ) {
+    return;
+  }
 
   throw new ApiError(403, "FORBIDDEN", "Không có quyền cập nhật trạng thái chuyến");
 }

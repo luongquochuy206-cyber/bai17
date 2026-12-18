@@ -56,6 +56,8 @@ curl -X POST http://localhost:3000/trips \
 
 `PATCH /trips/:id` nhận `{ "status": "Matched", "driverId": "<driver-id>" }` khi ghép tài xế. Các chuyển trạng thái hợp lệ là `Requested → Matched/Cancelled`, `Matched → InProgress/Cancelled`, `InProgress → Completed`. Mỗi chuyển trạng thái được ghi vào `TripStatusHistory` trong cùng transaction với cập nhật chuyến.
 
+Quyền cập nhật: `system`/`admin` được điều phối trạng thái; passenger chỉ được hủy chuyến của mình; driver chỉ được cập nhật `InProgress`, `Completed` hoặc hủy chuyến đã được gán cho chính mình. Driver không tự ghép vào chuyến `Requested`; việc ghép do Matching Worker thực hiện.
+
 ## RabbitMQ và Matching Worker
 
 Chạy API và worker ở hai terminal riêng:
