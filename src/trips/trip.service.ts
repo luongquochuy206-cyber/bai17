@@ -5,6 +5,7 @@ import {
   TripStatus
 } from "@prisma/client";
 import { ApiError, DevIdentity } from "../auth";
+import { publishTripStatusNotification } from "../realtime/trip-notifications";
 
 const transitions: Record<TripStatus, TripStatus[]> = {
   Requested: [TripStatus.Matched, TripStatus.Cancelled],
@@ -125,7 +126,7 @@ export async function updateTrip(
     throw new ApiError(400, "INVALID_STATUS", "Trạng thái chuyến không hợp lệ");
   }
 
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const trip = await tx.trip.findUnique({ where: { id: tripId }, select: tripSelection });
     if (!trip) throw new ApiError(404, "TRIP_NOT_FOUND", "Không tìm thấy chuyến");
 
@@ -157,8 +158,9 @@ export async function updateTrip(
       throw new ApiError(409, "INVALID_TRANSITION", "Chuyến đã được cập nhật bởi yêu cầu khác");
     }
 
+    const changedAt = new Date();
     await tx.tripStatusHistory.create({
-      data: { tripId, status: input.status, changedBy: identity.id }
+      data: { tripId, status: input.status, changedBy: identity.id, changedAt }
     });
 
     if (input.status === TripStatus.Matched && driverId) {
@@ -178,8 +180,28 @@ export async function updateTrip(
       });
     }
 
-    return tx.trip.findUniqueOrThrow({ where: { id: tripId }, select: tripSelection });
+    return {
+      trip: await tx.trip.findUniqueOrThrow({ where: { id: tripId }, select: tripSelection }),
+      changedAt
+    };
   });
+
+  if (result.trip.status !== TripStatus.Requested) {
+    void publishTripStatusNotification({
+      tripId: result.trip.id,
+      passengerId: result.trip.passengerId,
+      status: result.trip.status as "Matched" | "InProgress" | "Completed" | "Cancelled",
+      updatedAt: result.changedAt.toISOString(),
+      driver: result.trip.driver ? {
+        id: result.trip.driver.id,
+        fullName: result.trip.driver.fullName
+      } : null
+    }).catch((error: unknown) => {
+      console.error(`Trip ${result.trip.id} status notification failed`, error);
+    });
+  }
+
+  return result.trip;
 }
 
 export async function getAvailableDrivers(prisma: PrismaClient) {

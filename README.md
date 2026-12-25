@@ -1,5 +1,23 @@
 # Ride Booking System
 
+## Thông báo trạng thái realtime
+
+Do backend hiện tại là Node.js/Express/TypeScript, Socket.IO được dùng thay cho SignalR để chạy chung trên HTTP server và tích hợp tự nhiên với RabbitMQ. Khi trạng thái chuyển sang `Matched`, `InProgress`, `Completed` hoặc `Cancelled`, API và Matching Worker đều đi qua `updateTrip`; service này phát notification qua RabbitMQ, API consumer chuyển tiếp vào room riêng của passenger.
+
+Client kết nối Socket.IO với `passengerId` trong auth/query (cơ chế xác thực hiện tại là development-only):
+
+```ts
+const socket = io("http://localhost:3000", {
+  auth: { passengerId: "<passenger-uuid>" }
+});
+
+socket.on("trip.status.updated", (event) => {
+  // event: tripId, passengerId, status, updatedAt, driver
+});
+```
+
+Payload chỉ gồm `driver.id` và `driver.fullName`, không gửi số điện thoại, license hoặc dữ liệu nhạy cảm. Khi reconnect, client gọi lại `GET /trips/:id` để lấy trạng thái hiện tại; realtime event không được xem là nguồn dữ liệu duy nhất.
+
 ## Cấu hình
 
 1. Cài PostgreSQL và tạo database phát triển.
